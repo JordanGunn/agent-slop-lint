@@ -149,6 +149,9 @@ def _build_fd_args(
 
     # Globs as patterns
     for g in globs:
+        # fd >= 10.5.0 rejects '/' in a file-name pattern (sharkdp/fd#1873).
+        if "/" in g:
+            args.append("--full-path")
         args.extend(["--glob", g])
 
     # Excludes

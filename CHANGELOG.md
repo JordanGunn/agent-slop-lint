@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **File discovery works with fd 10.5.0 and newer**, which rejects a `/`
+  in a file-name pattern: globs containing `/` are now passed with
+  `--full-path`.
+
 ## [1.0.3] - 2026-05-05
 
 Ruby language support across the full applicable rule set, **including
