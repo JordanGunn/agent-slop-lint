@@ -12,6 +12,17 @@ jobs:
     strategy:
       matrix:
         python-version: ["3.10", "3.11", "3.12", "3.13"]
+        # fd 10.5.0 started rejecting '/' in file-name patterns; test both sides.
+        fd-version: ["10.4.2", "10.5.2"]
+        fd-bin: ["fd"]
+        include:
+          # Debian/Ubuntu install fd as fdfind; slop falls back to that name.
+          - python-version: "3.13"
+            fd-version: "10.4.2"
+            fd-bin: fdfind
+          - python-version: "3.13"
+            fd-version: "10.5.2"
+            fd-bin: fdfind
 
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +36,17 @@ jobs:
       - name: Install system dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq ripgrep fd-find git
+          sudo apt-get install -y -qq ripgrep git
+
+      - name: Install fd ${{ matrix.fd-version }} as ${{ matrix.fd-bin }}
+        env:
+          FD_VERSION: ${{ matrix.fd-version }}
+          FD_BIN: ${{ matrix.fd-bin }}
+        run: |
+          if [ "$FD_BIN" != fd ] && command -v fd; then echo "::error::fd on PATH would shadow $FD_BIN"; exit 1; fi
+          curl -sSfL "https://github.com/sharkdp/fd/releases/download/v${FD_VERSION}/fd-v${FD_VERSION}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C "$RUNNER_TEMP"
+          install -D "$RUNNER_TEMP/fd-v${FD_VERSION}-x86_64-unknown-linux-gnu/fd" "$RUNNER_TEMP/bin/$FD_BIN"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Create venv and install
         working-directory: src
@@ -45,4 +66,5 @@ jobs:
         working-directory: src
         run: |
           . .venv/bin/activate
+          slop doctor
           python -m pytest -v
