@@ -630,6 +630,15 @@ def _resolve_module(
     if exact:
         return exact
 
+    # A qualified dotted name (``pkg.sub.module``) that did not match exactly
+    # may still name a local module stored under a source root such as
+    # ``src/``. Match it against module paths that end with the full dotted
+    # name, and only accept the match when it is unambiguous. Falling back to
+    # the bare last component here would link unrelated modules that merely
+    # share a file stem.
+    if "." in normalized and "/" not in normalized:
+        return _resolve_dotted_suffix(normalized, module_index)
+
     last = normalized.replace("\\", "/").rstrip("/")
     last = last.split("/")[-1]
     # Try the full last component first ("foo.h" — C/C++ include); fall
@@ -638,6 +647,19 @@ def _resolve_module(
     return module_index.stem.get(last) or module_index.stem.get(
         last.split(".")[-1]
     )
+
+
+def _resolve_dotted_suffix(normalized: str, module_index: _ModuleIndex) -> str | None:
+    """Resolve a qualified dotted module name by its full path suffix."""
+    suffix = "." + normalized
+    matches = {
+        path
+        for name, path in module_index.exact.items()
+        if "." in name and name.endswith(suffix)
+    }
+    if len(matches) == 1:
+        return matches.pop()
+    return None
 
 
 def _normalize_module_name(module: str) -> str:

@@ -103,3 +103,34 @@ def test_deps_kernel_prefers_dotted_module_path_over_same_stem(tmp_path: Path):
     assert root_service.afferent == 0
     assert pkg_service.afferent == 1
     assert Path(pkg_service.imported_by[0]).name == "main.py"
+
+
+def test_deps_kernel_resolves_dotted_import_under_src_layout(tmp_path: Path):
+    # Regression for issue #1: with a src/ layout the dotted module path is
+    # prefixed by "src.", so resolution fell back to the bare stem and linked
+    # engine.platform.postgres.modules to the unrelated src/cli/modules.py.
+    src = tmp_path / "src"
+    for pkg in ("cli", "engine", "engine/modules", "engine/platform", "engine/platform/postgres"):
+        (src / pkg).mkdir(parents=True, exist_ok=True)
+    for pkg in ("engine", "engine/modules", "engine/platform", "engine/platform/postgres"):
+        (src / pkg / "__init__.py").write_text("")
+    (src / "cli" / "modules.py").write_text(
+        "from engine.modules.publish import publish_module_definition\n"
+    )
+    (src / "engine" / "modules" / "publish.py").write_text(
+        "from engine.platform.postgres.modules import get_module_by_slug\n"
+    )
+    (src / "engine" / "platform" / "postgres" / "modules.py").write_text(
+        "def get_module_by_slug(slug):\n    return slug\n"
+    )
+
+    result = deps_kernel(tmp_path)
+
+    assert result.cycles == []
+    cli_modules = next(fd for fd in result.files if fd.file.endswith("/cli/modules.py"))
+    pg_modules = next(
+        fd for fd in result.files if fd.file.endswith("/postgres/modules.py")
+    )
+    assert cli_modules.imported_by == []
+    assert pg_modules.afferent == 1
+    assert pg_modules.imported_by[0].endswith("/engine/modules/publish.py")
